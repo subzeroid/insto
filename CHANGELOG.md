@@ -2,6 +2,13 @@
 
 All notable changes to insto. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/spec/v2.0.0.html). Entries from 0.1.1 onward will be assembled from Conventional Commits by [release-please](https://github.com/googleapis/release-please).
 
+## [0.7.26](https://github.com/subzeroid/insto/compare/v0.7.25...v0.7.26) (2026-12-05)
+
+
+### Fixed
+
+* close SDK sessions and update the optional aiograpi backend ([#82](https://github.com/subzeroid/insto/issues/82)) ([eaa9fad](https://github.com/subzeroid/insto/commit/eaa9fad8a2b256496d73be74512fa605e65838d1))
+
 ## 0.7.25 (2026-10-13)
 
 ### Added

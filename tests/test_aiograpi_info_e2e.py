@@ -128,3 +128,45 @@ def test_write_session_seeds_client_settings_without_totp(tmp_path) -> None:
 def test_write_session_noop_without_client_settings(tmp_path) -> None:
     assert e2e._write_session(str(tmp_path), {"username": "u"}) is None
     assert not (tmp_path / e2e.SESSION_FILENAME).exists()
+
+
+async def test_key_only_reaches_provider_header(monkeypatch, capsys):
+    import httpx
+
+    url = "https://provider.test/private?pool=fixture"
+    key = "test-provider-key"
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(302, headers={"Location": "https://elsewhere.test/redirect"})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(respond), **kw)
+    )
+    monkeypatch.setenv("TEST_ACCOUNTS_URL", url)
+    monkeypatch.setenv("TEST_ACCOUNTS_KEY", key)
+    assert await e2e.main(["--count", "1"]) == 1
+    assert len(requests) == 1
+    assert requests[0].headers["x-bapi-key"] == key
+    assert str(requests[0].url) == url + "&count=1"
+    output = capsys.readouterr().out
+    assert "HTTP 302" in output and "provider.test" not in output and key not in output
+    child = e2e._build_subprocess_env(
+        {}, {"TEST_ACCOUNTS_URL": url, "TEST_ACCOUNTS_KEY": key}, tmp_home="/tmp/fixture"
+    )
+    assert "TEST_ACCOUNTS_KEY" not in child and "TEST_ACCOUNTS_URL" not in child
+
+
+async def test_missing_key_fails_before_fetch(monkeypatch, capsys):
+    monkeypatch.setenv("TEST_ACCOUNTS_URL", "https://provider.test/private")
+    monkeypatch.delenv("TEST_ACCOUNTS_KEY", raising=False)
+    assert await e2e.main([]) == 1
+    assert "TEST_ACCOUNTS_KEY is required" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("url", ["http://provider.test/", "https://user@provider.test/"])
+async def test_key_requires_https_without_userinfo(url):
+    with pytest.raises(ValueError, match="HTTPS"):
+        await e2e._fetch_accounts(url, "fixture-key", count=1)

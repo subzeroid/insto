@@ -635,7 +635,7 @@ wheels = [
 
 [[package]]
 name = "insto"
-version = "0.7.25"
+version = "0.7.26"
 source = { editable = "." }
 dependencies = [
     { name = "hikerapi" },

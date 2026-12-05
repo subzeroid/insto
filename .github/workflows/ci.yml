@@ -83,9 +83,6 @@ jobs:
     # is absent, so this job is green even before the secret is configured.
     runs-on: ubuntu-latest
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'subzeroid/insto'
-    env:
-      TEST_ACCOUNTS_URL: ${{ secrets.TEST_ACCOUNTS_URL }}
-      IG_PROXY: ${{ secrets.IG_PROXY }}
     steps:
       - uses: actions/checkout@v7
 
@@ -102,4 +99,8 @@ jobs:
         # Spawns `insto @instagram -c info --json -` against a pooled account
         # (full login incl. TOTP) and asserts the JSON profile. Skips clean
         # if TEST_ACCOUNTS_URL is unset.
-        run: uv run python tests/live/aiograpi_info_e2e.py
+        env:
+          TEST_ACCOUNTS_URL: ${{ secrets.TEST_ACCOUNTS_URL }}
+          TEST_ACCOUNTS_KEY: ${{ secrets.TEST_ACCOUNTS_KEY }}
+          IG_PROXY: ${{ secrets.IG_PROXY }}
+        run: uv run --locked --extra aiograpi python tests/live/aiograpi_info_e2e.py --count 1

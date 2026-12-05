@@ -6,14 +6,14 @@ it spawns the real ``insto`` entrypoint as a subprocess, configured for the
 aiograpi backend via environment variables, logs in with a pooled account
 (including TOTP), resolves ``@instagram`` and asserts the JSON profile output.
 
-Requires ``TEST_ACCOUNTS_URL``. Skips cleanly when unset. The script prints
-only status, return codes and shape — never usernames, passwords, proxies,
+Requires ``TEST_ACCOUNTS_URL`` and ``TEST_ACCOUNTS_KEY``. Skips when the URL is unset.
+The script prints only status, return codes and shape — never usernames, passwords, proxies,
 account URLs, or raw Instagram payloads (all routed through
 ``insto._redact``).
 
 Run::
 
-    TEST_ACCOUNTS_URL=... uv run --extra aiograpi python tests/live/aiograpi_info_e2e.py
+    uv run --extra aiograpi python tests/live/aiograpi_info_e2e.py
 
 Optional::
 
@@ -80,7 +80,7 @@ def _register_account_secrets(accounts_url: str, account: dict[str, Any]) -> Non
 def _safe_error(exc: BaseException, *, limit: int = 140) -> str:
     first_line = str(exc).splitlines()[0] if str(exc) else ""
     message = f"{type(exc).__name__}: {first_line}"
-    return redact_secrets(message[:limit])
+    return redact_secrets(message)[:limit]
 
 
 def _account_totp(account: dict[str, Any]) -> str:
@@ -106,6 +106,8 @@ def _build_subprocess_env(
     Only an explicit ``IG_PROXY`` is honoured.
     """
     env = dict(base_env)
+    env.pop("TEST_ACCOUNTS_URL", None)
+    env.pop("TEST_ACCOUNTS_KEY", None)
     env["INSTO_HOME"] = tmp_home
     env["INSTO_BACKEND"] = "aiograpi"
     env["AIOGRAPI_USERNAME"] = str(account.get("username") or "")
@@ -159,12 +161,18 @@ def _extract_profile(stdout: str) -> dict[str, Any]:
     return profile
 
 
-async def _fetch_accounts(accounts_url: str, *, count: int) -> list[dict[str, Any]]:
+async def _fetch_accounts(accounts_url: str, key: str, *, count: int) -> list[dict[str, Any]]:
+    parts = urlsplit(accounts_url)
+    if parts.scheme != "https" or not parts.hostname or parts.username is not None:
+        raise ValueError("Invalid HTTPS test account provider URL")
     url = _build_accounts_url(accounts_url, count=count)
     register_secret(accounts_url)
     register_secret(url)
-    async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.get(url, headers={"User-Agent": "insto-live-e2e/1"})
+    register_secret(key)
+    async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+        response = await client.get(
+            url, headers={"User-Agent": "insto-live-e2e/1", "x-bapi-key": key}
+        )
     response.raise_for_status()
     payload = response.json()
     if not isinstance(payload, list):
@@ -242,10 +250,18 @@ async def main(argv: list[str] | None = None) -> int:
         print("SKIP: TEST_ACCOUNTS_URL not set")
         return 0
 
+    key = os.environ.get("TEST_ACCOUNTS_KEY")
+    if not key:
+        print("FAILED: TEST_ACCOUNTS_KEY is required when TEST_ACCOUNTS_URL is set")
+        return 1
+
     try:
-        accounts = await _fetch_accounts(accounts_url, count=args.count)
+        accounts = await _fetch_accounts(accounts_url, key, count=args.count)
+    except httpx.HTTPStatusError as exc:
+        print(f"FAILED: could not fetch test accounts: HTTP {exc.response.status_code}")
+        return 1
     except Exception as exc:
-        print(f"FAILED: could not fetch test accounts: {_safe_error(exc)}")
+        print(f"FAILED: could not fetch test accounts: {type(exc).__name__}")
         return 1
 
     passed = 0

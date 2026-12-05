@@ -832,16 +832,7 @@ class AiograpiBackend(OSINTBackend):
         return self._metrics.snapshot()
 
     async def aclose(self) -> None:
-        """Close the underlying httpx client.
-
-        aiograpi reuses one `httpx.AsyncClient` for the lifetime of the
-        `Client` instance. Closing it here releases the connection pool
-        cleanly so a long-running REPL doesn't leak sockets.
-        """
-        client = getattr(self._client, "private", None) or getattr(self._client, "_session", None)
-        if client is None:
-            return
-        aclose = getattr(client, "aclose", None)
-        if aclose is not None:
-            with contextlib.suppress(Exception):  # pragma: no cover — best effort cleanup
-                await aclose()
+        """Close the SDK sessions, including the public curl connection pool."""
+        async with contextlib.AsyncExitStack() as stack:
+            for session in (self._client.private, self._client.graphql, self._client.public):
+                stack.push_async_exit(session)

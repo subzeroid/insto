@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
+import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -122,6 +124,19 @@ def _check_not_world_readable(path: Path) -> None:
 def _read_toml(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
+    if sys.platform == "win32":
+        from win32con import OPEN_EXISTING
+
+        from insto._windows_files import open_private
+
+        try:
+            fd = open_private(path, disposition=OPEN_EXISTING, readonly=True)
+        except OSError as exc:
+            raise BackendError(
+                f"refusing to read inaccessible or non-private config: {path}"
+            ) from exc
+        with os.fdopen(fd, "rb") as stream:
+            return tomllib.load(stream)
     _check_not_world_readable(path)
     with path.open("rb") as f:
         return tomllib.load(f)
@@ -259,26 +274,24 @@ def write_config(values: dict[str, Any]) -> Path:
     ensure_config_dir()
     path = config_file_path()
     payload = tomli_w.dumps(values).encode("utf-8")
-    tmp = path.parent / f"{path.name}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if sys.platform == "win32":
+        from insto._windows_files import private_temporary
+
+        fd, tmp = private_temporary(path.parent)
+    else:
+        fd, name = tempfile.mkstemp(dir=path.parent, prefix=".config-", suffix=".tmp")
+        tmp = Path(name)
     try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(payload)
-            f.flush()
-            os.fsync(f.fileno())
-    except Exception:
-        if tmp.exists():
-            tmp.unlink()
-        raise
-    os.replace(tmp, path)
-    path.chmod(0o600)
-    leaked = path.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO)
-    if leaked:
-        path.unlink()
-        raise BackendError(
-            f"refusing to leave group/world-accessible config: {path} "
-            f"(mode={oct(path.stat().st_mode & 0o777)})"
-        )
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if sys.platform != "win32":
+            tmp.chmod(0o600)
+            _check_not_world_readable(tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 

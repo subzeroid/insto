@@ -29,6 +29,7 @@ dependencies = [
     "prompt_toolkit>=3.0.43",
     "rich>=13.7",
     "tomli-w>=1.0",
+    "pywin32>=306; sys_platform == 'win32'",
     "tqdm>=4.66",
 ]
 

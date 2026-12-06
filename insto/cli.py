@@ -460,7 +460,8 @@ def _run_setup(
     if secret_prompt is None:
         secret_prompt = prompt if prompt is not input else getpass.getpass
 
-    print("insto setup — writes ~/.insto/config.toml (mode 0600)", file=stream)
+    protection = "private Windows ACL" if sys.platform == "win32" else "mode 0600"
+    print(f"insto setup — writes ~/.insto/config.toml ({protection})", file=stream)
     print("press Enter to keep the shown default; values are masked on display.", file=stream)
 
     backend_default = normalize_backend(existing.backend if existing else None)
@@ -764,6 +765,9 @@ def _run_watch_service(argv: list[str]) -> int:
         if arg.partition("=")[0] in ("--hiker-token", "--proxy", "--backend"):
             parser.error("service overrides belong in protected config or an explicit --env-file")
     args = parser.parse_args(argv)
+    if sys.platform == "win32":
+        print("watch-service requires macOS", file=sys.stderr)
+        return 1
     from insto.service.watch_service import (
         install_service,
         service_status,

@@ -1,11 +1,11 @@
 import pytest
 
-from insto.desktop.configuration import config_bytes, initialize_database
-from insto.desktop.profile import Profile
-
 
 @pytest.fixture
 def monitoring_profile(tmp_path):
+    from insto.desktop.configuration import config_bytes, initialize_database
+    from insto.desktop.profile import Profile
+
     profile = Profile(tmp_path / "desktop")
     with profile.locked(initialize=True):
         initialize_database(profile.home / "store.db")

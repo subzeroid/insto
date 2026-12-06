@@ -285,7 +285,7 @@ Pretty much every command takes `--limit N` (paging cap) and supports `--json` /
 
 - `~/.insto/config.toml` — settings (mode `0600`).
 - `~/.insto/store.db` — sqlite store: snapshots, watches, cli history.
-- `~/.insto/store.db.watch.lock` — stable owner-only POSIX executor lock (kept on disk, advisory ownership is released when the process exits).
+- `~/.insto/store.db.watch.lock` — stable per-database executor lock (Windows byte-range lock or POSIX flock) (kept on disk, advisory ownership is released when the process exits).
 - `~/.insto/logs/insto.log` — rotating log file (mode `0600`, secrets redacted).
 - `~/.insto/aiograpi.session.json` — persisted Instagram session for the
   aiograpi backend (mode `0600`; only created when you pick that backend).

@@ -16,7 +16,7 @@ from insto.service.usage import UsageLedger
 from insto.service.watch_lock import WatchProcessLock
 
 
-def test_installed_cli_help_and_setup(tmp_path, monkeypatch):
+def test_installed_cli_help_and_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     monkeypatch.setenv("INSTO_HOME", str(home))
     monkeypatch.setenv("INSTO_BACKEND", "hikerapi")
@@ -29,7 +29,7 @@ def test_installed_cli_help_and_setup(tmp_path, monkeypatch):
     assert load_config().hiker_token == "offline-windows-fixture"
 
 
-def test_interactive_setup_round_trip(tmp_path, monkeypatch):
+def test_interactive_setup_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from insto.cli import _run_setup
 
     monkeypatch.setenv("INSTO_HOME", str(tmp_path))
@@ -40,7 +40,7 @@ def test_interactive_setup_round_trip(tmp_path, monkeypatch):
     assert load_config().hiker_token == "offline-wizard-token"
 
 
-def test_competing_process_only_acquires_after_release(tmp_path):
+def test_competing_process_only_acquires_after_release(tmp_path: Path) -> None:
     db = tmp_path / "store.db"
     code = """
 import sys
@@ -65,7 +65,7 @@ except WatchLockBusyError:
     lock.release()
 
 
-async def test_usage_initialization_and_budget(tmp_path):
+async def test_usage_initialization_and_budget(tmp_path: Path) -> None:
     ledger = UsageLedger(tmp_path / "usage.db")
     await asyncio.gather(*(ledger.reserve() for _ in range(6)))
     assert (await ledger.configure(6))["used"] == 6
@@ -73,9 +73,10 @@ async def test_usage_initialization_and_budget(tmp_path):
         await ledger.reserve()
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="NTFS access control")
-def test_setup_config_refuses_broad_acl(tmp_path, monkeypatch):
-    import win32security
+def test_setup_config_refuses_broad_acl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if sys.platform != "win32":
+        pytest.skip("NTFS access control")
+    import win32security  # type: ignore[import-untyped]
 
     from insto.config import write_config
 

@@ -11,6 +11,11 @@
         {
           "type": "generic",
           "path": "insto/_version.py"
+        },
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='insto')].version"
         }
       ],
       "include-v-in-tag": true,

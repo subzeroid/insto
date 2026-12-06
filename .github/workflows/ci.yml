@@ -28,11 +28,14 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python-version }}
 
+      - name: Check committed lockfile
+        run: uv lock --check
+
       - name: Sync dependencies
         # Install the aiograpi extra so its backend module gets exercised
         # by tests. Without it, insto.backends.aiograpi imports lazily
         # and coverage shows 0% for the entire file.
-        run: uv sync --extra aiograpi
+        run: uv sync --locked --extra aiograpi
 
       - name: Ruff check
         run: uv run ruff check
@@ -93,7 +96,7 @@ jobs:
           python-version: "3.12"
 
       - name: Sync dependencies
-        run: uv sync --extra aiograpi
+        run: uv sync --locked --extra aiograpi
 
       - name: aiograpi /info end-to-end
         # Spawns `insto @instagram -c info --json -` against a pooled account

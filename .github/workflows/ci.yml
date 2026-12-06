@@ -28,11 +28,14 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python-version }}
 
+      - name: Check committed lockfile
+        run: uv lock --check
+
       - name: Sync dependencies
         # Install the aiograpi extra so its backend module gets exercised
         # by tests. Without it, insto.backends.aiograpi imports lazily
         # and coverage shows 0% for the entire file.
-        run: uv sync --extra aiograpi
+        run: uv sync --locked --extra aiograpi
 
       - name: Ruff check
         run: uv run ruff check
@@ -50,6 +53,16 @@ jobs:
         # logic lives in mappers + analytics + commands which have 80+%).
         # See issue tracker before raising back to 80.
         run: uv run pytest --cov=insto --cov-fail-under=75
+
+  windows-cli:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.11"
+      - run: uv sync --locked
+      - run: uv run --locked pytest -q tests/test_cli_windows.py
 
   macos-watch-service:
     runs-on: macos-latest
@@ -83,9 +96,6 @@ jobs:
     # is absent, so this job is green even before the secret is configured.
     runs-on: ubuntu-latest
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'subzeroid/insto'
-    env:
-      TEST_ACCOUNTS_URL: ${{ secrets.TEST_ACCOUNTS_URL }}
-      IG_PROXY: ${{ secrets.IG_PROXY }}
     steps:
       - uses: actions/checkout@v7
 
@@ -96,10 +106,14 @@ jobs:
           python-version: "3.12"
 
       - name: Sync dependencies
-        run: uv sync --extra aiograpi
+        run: uv sync --locked --extra aiograpi
 
       - name: aiograpi /info end-to-end
         # Spawns `insto @instagram -c info --json -` against a pooled account
         # (full login incl. TOTP) and asserts the JSON profile. Skips clean
         # if TEST_ACCOUNTS_URL is unset.
-        run: uv run python tests/live/aiograpi_info_e2e.py
+        env:
+          TEST_ACCOUNTS_URL: ${{ secrets.TEST_ACCOUNTS_URL }}
+          TEST_ACCOUNTS_KEY: ${{ secrets.TEST_ACCOUNTS_KEY }}
+          IG_PROXY: ${{ secrets.IG_PROXY }}
+        run: uv run --locked --extra aiograpi python tests/live/aiograpi_info_e2e.py --count 1

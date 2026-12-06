@@ -8,14 +8,14 @@ balance endpoint is excluded at the backend's HTTP boundary.
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import os
 import sqlite3
 import stat
+import sys
 import tempfile
 import time
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import closing, suppress
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -58,6 +58,13 @@ class UsageLedger:
         return today.isoformat(), int(reset.timestamp())
 
     def _check_file(self) -> None:
+        if sys.platform == "win32":
+            from win32con import OPEN_EXISTING
+
+            from insto._windows_files import open_private
+
+            os.close(open_private(self.path, disposition=OPEN_EXISTING, readonly=True))
+            return
         info = self.path.lstat()
         if (
             not stat.S_ISREG(info.st_mode)
@@ -72,6 +79,13 @@ class UsageLedger:
             self._check_file()
             return
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if sys.platform == "win32":
+            self._initialize()
+            self._check_file()
+            return
+
+        import fcntl
+
         lock = os.open(
             self.path.with_name(self.path.name + ".init.lock"),
             os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -102,15 +116,28 @@ class UsageLedger:
         self._check_file()
 
     def _initialize(self) -> None:
-        descriptor, name = tempfile.mkstemp(prefix=".usage-", suffix=".db", dir=self.path.parent)
+        if sys.platform == "win32":
+            from insto._windows_files import private_temporary
+
+            descriptor, temporary = private_temporary(self.path.parent)
+        else:
+            descriptor, name = tempfile.mkstemp(
+                prefix=".usage-", suffix=".db", dir=self.path.parent
+            )
+            temporary = Path(name)
         os.close(descriptor)
-        temporary = Path(name)
         try:
             # Publish a complete initialized database atomically. A concurrent
             # process sees either no file or a valid ledger, never an empty DB.
             with closing(sqlite3.connect(temporary)) as connection, connection:
                 connection.execute(_SCHEMA)
                 connection.execute("INSERT INTO usage VALUES (1, ?, 0, NULL)", (self._today()[0],))
+            if sys.platform == "win32":
+                # Windows rename never replaces an existing ledger. Keep the
+                # winner when two processes prepare their first reservation.
+                with suppress(FileExistsError):
+                    os.rename(temporary, self.path)
+                return
             os.replace(temporary, self.path)
             directory = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
             try:

@@ -1,12 +1,21 @@
-"""Secure POSIX advisory lock for the watcher executor of one SQLite store."""
+"""Exclusive process lock for the watcher executor of one SQLite store."""
 
 from __future__ import annotations
 
 import errno
-import fcntl
 import os
 import stat
+import sys
 from pathlib import Path
+
+if sys.platform == "win32":
+    import msvcrt
+
+    from win32con import OPEN_ALWAYS
+
+    from insto._windows_files import open_private
+else:
+    import fcntl
 
 
 class WatchLockError(Exception):
@@ -43,7 +52,10 @@ class WatchProcessLock:
         flags |= getattr(os, "O_CLOEXEC", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0)
         try:
-            fd = os.open(self._path, flags, 0o600)
+            if sys.platform == "win32":
+                fd = open_private(self._path, disposition=OPEN_ALWAYS)
+            else:
+                fd = os.open(self._path, flags, 0o600)
         except OSError as exc:
             raise WatchLockError(f"unsafe or unusable watch lock path: {self._path}") from exc
 
@@ -51,11 +63,15 @@ class WatchProcessLock:
             lock_stat = os.fstat(fd)
             if not stat.S_ISREG(lock_stat.st_mode):
                 raise WatchLockError(f"watch lock path is not a regular file: {self._path}")
-            if lock_stat.st_uid != os.getuid():
+            if sys.platform != "win32" and lock_stat.st_uid != os.getuid():
                 raise WatchLockError(f"watch lock path is not owned by current user: {self._path}")
-            os.fchmod(fd, 0o600)
+            if sys.platform != "win32":
+                os.fchmod(fd, 0o600)
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if sys.platform == "win32":
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise WatchLockBusyError(
                     f"watch executor already active for {self._db_path}"
@@ -66,8 +82,9 @@ class WatchProcessLock:
                         f"watch executor already active for {self._db_path}"
                     ) from exc
                 raise
-            os.ftruncate(fd, 0)
-            os.write(fd, f"{os.getpid()}\n".encode())
+            if sys.platform != "win32":
+                os.ftruncate(fd, 0)
+                os.write(fd, f"{os.getpid()}\n".encode())
             self._fd = fd
         except BaseException:
             os.close(fd)
@@ -79,7 +96,10 @@ class WatchProcessLock:
             return
         self._fd = None
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            if sys.platform == "win32":
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
 

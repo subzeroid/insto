@@ -2,6 +2,13 @@
 
 All notable changes to insto. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/spec/v2.0.0.html). Entries from 0.1.1 onward will be assembled from Conventional Commits by [release-please](https://github.com/googleapis/release-please).
 
+## [0.7.27](https://github.com/subzeroid/insto/compare/v0.7.26...v0.7.27) (2026-12-06)
+
+
+### Fixed
+
+* restore CLI setup and watcher locking on Windows ([#85](https://github.com/subzeroid/insto/issues/85)) ([13c35f0](https://github.com/subzeroid/insto/commit/13c35f04b97d2ee57885816f5b33b09efcb61fe2))
+
 ## [0.7.26](https://github.com/subzeroid/insto/compare/v0.7.25...v0.7.26) (2026-12-05)
 
 
